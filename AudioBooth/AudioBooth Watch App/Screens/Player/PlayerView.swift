@@ -119,7 +119,7 @@ struct PlayerView: View {
       Button(
         action: model.skipBackward,
         label: {
-          Image(systemName: "gobackward.30")
+          Image(systemName: "gobackward.\(Int(model.skipBackwardInterval))")
         }
       )
       .disabled(model.playbackState != .ready)
@@ -132,7 +132,7 @@ struct PlayerView: View {
       Button(
         action: model.skipForward,
         label: {
-          Image(systemName: "goforward.30")
+          Image(systemName: "goforward.\(Int(model.skipForwardInterval))")
         }
       )
       .disabled(model.playbackState != .ready)
@@ -200,19 +200,19 @@ struct PlayerView: View {
   private var content: some View {
     Marquee(mode: marqueeLoopMode) {
       HStack {
-        Text(model.title)
+        Text(model.chapterTitle ?? model.title)
           .font(.caption2)
           .fontWeight(.medium)
           .multilineTextAlignment(.center)
 
-        if let author = model.author {
+        if model.chapterTitle == nil, let author = model.author {
           Text("by \(author)")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
       }
     }
-    .id(model.title)
+    .id(model.chapterTitle ?? model.title)
   }
 }
 
@@ -252,12 +252,13 @@ extension PlayerView {
     }
 
     private func formatTimeRemaining(_ duration: Double) -> String {
-      Duration.seconds(duration).formatted(
+      let formatted = Duration.seconds(duration).formatted(
         .units(
           allowed: [.hours, .minutes],
           width: .narrow
         )
-      ) + " left"
+      )
+      return String(localized: "\(formatted) left")
     }
   }
 }
@@ -274,6 +275,8 @@ extension PlayerView {
     var playbackState: PlaybackState = .loading
     var isLocal: Bool = false
     var errorMessage: String?
+    var skipBackwardInterval: Double = 30
+    var skipForwardInterval: Double = 30
 
     var isPlaying: Bool
     var progress: Double

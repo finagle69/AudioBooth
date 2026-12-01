@@ -12,20 +12,14 @@ import UIKit
 final class DownloadManager: NSObject, ObservableObject {
   static let shared = DownloadManager()
 
-  nonisolated static let appGroupIdentifier = "group.me.jgrenier.audioBS"
-
   nonisolated static let sessionIdentifier = "me.jgrenier.AudioBS.download"
 
   nonisolated static let appGroupContainer: URL = {
-    guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else {
-      fatalError("App group container '\(appGroupIdentifier)' not configured")
+    guard let url = FileManager.default.appGroupContainerURL else {
+      fatalError("App group container not configured")
     }
     return url
   }()
-
-  nonisolated static func serverDirectory(serverID: String) -> URL {
-    appGroupContainer.appendingPathComponent(serverID)
-  }
 
   nonisolated static func audiobookPath(serverID: String, bookID: String) -> String {
     "\(serverID)/audiobooks/\(bookID)"
@@ -298,19 +292,23 @@ final class DownloadManager: NSObject, ObservableObject {
   func updateDownloadStates() {
     guard Audiobookshelf.shared.libraries.current != nil else { return }
 
+    var states = downloadStates
+
     if let books = try? LocalBook.fetchAll() {
       for book in books {
-        if case .downloading = downloadStates[book.bookID] { continue }
-        downloadStates[book.bookID] = persistedState(for: book.bookID)
+        if case .downloading = states[book.bookID] { continue }
+        states[book.bookID] = book.isDownloaded ? .downloaded : persistedState(for: book.bookID)
       }
     }
 
     if let episodes = try? LocalEpisode.fetchAll() {
       for episode in episodes {
-        if case .downloading = downloadStates[episode.episodeID] { continue }
-        downloadStates[episode.episodeID] = persistedState(for: episode.episodeID)
+        if case .downloading = states[episode.episodeID] { continue }
+        states[episode.episodeID] = episode.isDownloaded ? .downloaded : persistedState(for: episode.episodeID)
       }
     }
+
+    downloadStates = states
   }
 
   private func persistedState(for id: String) -> DownloadState {
@@ -693,7 +691,7 @@ final class DownloadManager: NSObject, ObservableObject {
       if resumeData == nil, active === download, let url = file.request.url,
         let server = Audiobookshelf.shared.authentication.server,
         relativePath.hasPrefix(server.id + "/"),
-        let credentials = try? await server.freshToken,
+        let credentials = try? await server.freshToken(policy: .download),
         Audiobookshelf.shared.authentication.server === server
       {
         file.request = authorizedRequest(url: url, credentials: credentials)
@@ -1330,7 +1328,7 @@ extension DownloadManager {
     guard
       let server = Audiobookshelf.shared.authentication.server,
       let serverURL = Audiobookshelf.shared.authentication.serverURL,
-      let credentials = try? await server.freshToken
+      let credentials = try? await server.freshToken(policy: .download)
     else {
       AppLogger.download.error("Missing authentication credentials")
       throw URLError(.userAuthenticationRequired)
